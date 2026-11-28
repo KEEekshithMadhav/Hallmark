@@ -1,36 +1,46 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Hallmark Altus — Kondapur, Hyderabad (Nexhouz)
 
-## Getting Started
+Official marketing landing experience for **Hallmark Altus**, presented by **Nexhouz** (`Authorized Marketing Partner`).
 
-First, run the development server:
+- **Project Site:** Narne Estate Road, Kondapur, Serilingampalle, Hyderabad 500084
+- **TS RERA Registration:** `P02400008439` (Hallmark Infra Heights LLP)
+- **Nexhouz Advisory Desk:** `+91 98858 58529` / `+91 85858 54853` · `admin@nexhouz.com`
+- **Nexhouz Office:** B-609, B Block, Asian Sun City, Kothaguda X Road, Kondapur, Hyderabad 500084
+
+## Tech Stack
+
+- Next.js App Router (`next@16.4.6`, Turbopack, Cache Components)
+- React 19 & TypeScript
+- Tailwind CSS v4
+- Framer Motion & Lucide React
+- Self-hosted fonts (`Cormorant Garamond`, `Plus Jakarta Sans`, `JetBrains Mono`) via `next/font/local`
+
+## Local Development
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open `http://localhost:3000`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Quality Checks
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run typecheck
+npm run lint
+npm run build
+```
 
-## Learn More
+## Deployment (Vercel / Node.js)
 
-To learn more about Next.js, take a look at the following resources:
+1. Push the `main` branch to GitHub and import the repository in Vercel (or deploy to any Node.js 20+/24+ host running `npm run build && npm run start`).
+2. Configure environment variables (see `.env.example`):
+   - `NEXT_PUBLIC_SITE_URL` — Production domain (optional on Vercel; falls back automatically to `VERCEL_PROJECT_PRODUCTION_URL` / `VERCEL_URL`)
+   - `GOOGLE_SHEETS_WEBHOOK_URL` — Optional Google Apps Script Web App URL for lead capture
+   - `CRM_WEBHOOK_URL` & `CRM_API_KEY` — Optional CRM webhook endpoint and bearer token
+   - `NEXT_PUBLIC_BROCHURE_PDF_URL` — Optional official PDF path (e.g. `/docs/hallmark-altus-brochure.pdf`) once placed under `public/docs/`
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Central Project Configuration
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+All project details, residence bands (`1,760 – 4,685 sq. ft.`), configurable pricing/approval placeholders, landmarks, and Nexhouz contact endpoints live in `src/data/project.ts`.

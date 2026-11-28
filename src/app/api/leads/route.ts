@@ -33,16 +33,24 @@ async function postJsonWithTimeout(
 }
 
 export async function POST(request: NextRequest) {
-  let body: Partial<LeadSubmissionInput>;
+  let rawBody: unknown;
   try {
-    body = (await request.json()) as Partial<LeadSubmissionInput>;
+    rawBody = await request.json();
   } catch {
     return NextResponse.json(
       { ok: false, message: "Invalid JSON payload." },
-      { status: 400 }
+      { status: 400, headers: { "Cache-Control": "no-store" } }
     );
   }
 
+  if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+    return NextResponse.json(
+      { ok: false, message: "Expected a JSON object body." },
+      { status: 400, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  const body = rawBody as Partial<LeadSubmissionInput>;
   const { valid, errors, sanitized } = validateLeadPayload(body);
 
   if (!valid) {
@@ -52,7 +60,7 @@ export async function POST(request: NextRequest) {
         message: "Please verify the highlighted fields.",
         errors,
       },
-      { status: 422 }
+      { status: 422, headers: { "Cache-Control": "no-store" } }
     );
   }
 
@@ -81,6 +89,13 @@ export async function POST(request: NextRequest) {
 
   if (sheetsUrl) {
     const res = await postJsonWithTimeout(sheetsUrl, enrichedLead);
+    if (!res.ok) {
+      console.error("[Lead Webhook Delivery Warning: Google Sheets]", {
+        leadId,
+        statusCode: res.status,
+        enrichedLead,
+      });
+    }
     integrations.push({
       target: "google_sheets",
       delivered: res.ok,
@@ -94,6 +109,13 @@ export async function POST(request: NextRequest) {
       headers.Authorization = `Bearer ${crmApiKey}`;
     }
     const res = await postJsonWithTimeout(crmUrl, enrichedLead, headers);
+    if (!res.ok) {
+      console.error("[Lead Webhook Delivery Warning: CRM]", {
+        leadId,
+        statusCode: res.status,
+        enrichedLead,
+      });
+    }
     integrations.push({
       target: "crm",
       delivered: res.ok,
@@ -121,6 +143,6 @@ export async function POST(request: NextRequest) {
       integrationsConfigured: integrations.length > 0,
       integrations,
     },
-    { status: 201 }
+    { status: 201, headers: { "Cache-Control": "no-store" } }
   );
 }

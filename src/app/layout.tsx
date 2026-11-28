@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { PROJECT_DATA } from "@/data/project";
+import { getSiteUrl } from "@/lib/siteUrl";
 import "./globals.css";
 
 const cormorant = localFont({
@@ -39,9 +40,7 @@ const jetbrains = localFont({
   display: "swap",
 });
 
-const siteUrl =
-  process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ||
-  "https://hallmarkaltus.com";
+const siteUrl = getSiteUrl();
 
 export const viewport: Viewport = {
   themeColor: "#0A0A0A",
