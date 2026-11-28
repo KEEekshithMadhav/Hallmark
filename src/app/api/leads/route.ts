@@ -1,0 +1,126 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { validateLeadPayload, type LeadSubmissionInput } from "@/lib/validation";
+
+interface WebhookResult {
+  target: "google_sheets" | "crm";
+  delivered: boolean;
+  statusCode?: number;
+}
+
+async function postJsonWithTimeout(
+  url: string,
+  payload: Record<string, unknown>,
+  headers: Record<string, string> = {}
+): Promise<{ ok: boolean; status?: number }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...headers,
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    return { ok: response.ok, status: response.status };
+  } catch {
+    return { ok: false };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function POST(request: NextRequest) {
+  let body: Partial<LeadSubmissionInput>;
+  try {
+    body = (await request.json()) as Partial<LeadSubmissionInput>;
+  } catch {
+    return NextResponse.json(
+      { ok: false, message: "Invalid JSON payload." },
+      { status: 400 }
+    );
+  }
+
+  const { valid, errors, sanitized } = validateLeadPayload(body);
+
+  if (!valid) {
+    return NextResponse.json(
+      {
+        ok: false,
+        message: "Please verify the highlighted fields.",
+        errors,
+      },
+      { status: 422 }
+    );
+  }
+
+  const submittedAt = new Date().toISOString();
+  const leadId = `HA-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+
+  const enrichedLead = {
+    leadId,
+    project: "Hallmark Altus",
+    marketingPartner: "Nexhouz",
+    location: "Kondapur, Hyderabad",
+    reraNumber: "P02400008439",
+    fullName: sanitized.fullName,
+    mobile: sanitized.mobile,
+    email: sanitized.email || null,
+    preferredConfiguration: sanitized.preferredConfiguration,
+    enquiryType: sanitized.enquiryType,
+    sourceSection: sanitized.sourceSection,
+    submittedAt,
+  };
+
+  const integrations: WebhookResult[] = [];
+  const sheetsUrl = process.env.GOOGLE_SHEETS_WEBHOOK_URL?.trim();
+  const crmUrl = process.env.CRM_WEBHOOK_URL?.trim();
+  const crmApiKey = process.env.CRM_API_KEY?.trim();
+
+  if (sheetsUrl) {
+    const res = await postJsonWithTimeout(sheetsUrl, enrichedLead);
+    integrations.push({
+      target: "google_sheets",
+      delivered: res.ok,
+      statusCode: res.status,
+    });
+  }
+
+  if (crmUrl) {
+    const headers: Record<string, string> = {};
+    if (crmApiKey) {
+      headers.Authorization = `Bearer ${crmApiKey}`;
+    }
+    const res = await postJsonWithTimeout(crmUrl, enrichedLead, headers);
+    integrations.push({
+      target: "crm",
+      delivered: res.ok,
+      statusCode: res.status,
+    });
+  }
+
+  if (!sheetsUrl && !crmUrl) {
+    console.info("[Hallmark Altus Lead Captured - Ready for Webhook]", {
+      leadId: enrichedLead.leadId,
+      preferredConfiguration: enrichedLead.preferredConfiguration,
+      enquiryType: enrichedLead.enquiryType,
+      sourceSection: enrichedLead.sourceSection,
+      submittedAt: enrichedLead.submittedAt,
+    });
+  }
+
+  return NextResponse.json(
+    {
+      ok: true,
+      leadId,
+      submittedAt,
+      message:
+        "Thank you. Your private enquiry has been registered with the Nexhouz Advisory Desk for Hallmark Altus.",
+      integrationsConfigured: integrations.length > 0,
+      integrations,
+    },
+    { status: 201 }
+  );
+}
