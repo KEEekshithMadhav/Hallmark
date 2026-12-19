@@ -5,11 +5,28 @@ interface WebhookResult {
   target: "google_sheets" | "crm";
   delivered: boolean;
   statusCode?: number;
+  reason?: string;
 }
 
 function cleanEnvValue(value?: string): string | undefined {
   const trimmed = value?.trim().replace(/^['"]|['"]$/g, "");
   return trimmed ? trimmed : undefined;
+}
+
+function formatIstDate(isoString: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-IN", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "short",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    }).format(new Date(isoString));
+  } catch {
+    return isoString;
+  }
 }
 
 async function postJsonWithTimeout(
@@ -36,6 +53,48 @@ async function postJsonWithTimeout(
         ok: false,
         status: 401,
         reason: "Google Apps Script Web App access must be set to 'Anyone'.",
+      };
+    }
+
+    const contentType = response.headers.get("content-type") ?? "";
+    const text = await response.text();
+
+    if (contentType.includes("application/json")) {
+      try {
+        const parsed = JSON.parse(text) as {
+          ok?: boolean;
+          success?: boolean;
+          status?: string;
+          message?: string;
+          error?: string;
+        };
+        if (
+          parsed.success === false ||
+          parsed.ok === false ||
+          parsed.status === "error"
+        ) {
+          return {
+            ok: false,
+            status: response.status,
+            reason:
+              parsed.message ??
+              parsed.error ??
+              "Webhook rejected payload inside JSON response.",
+          };
+        }
+      } catch {
+        // Non-standard JSON response; rely on response.ok
+      }
+    } else if (
+      text.includes("Exception:") ||
+      text.includes("TypeError:") ||
+      text.includes("ReferenceError:") ||
+      text.includes("Script function not found")
+    ) {
+      return {
+        ok: false,
+        status: 500,
+        reason: "Google Apps Script threw a runtime error while handling doPost.",
       };
     }
 
@@ -83,10 +142,12 @@ export async function POST(request: NextRequest) {
   }
 
   const submittedAt = new Date().toISOString();
+  const enquiryDate = formatIstDate(submittedAt);
   const leadId = `HA-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 
   const enrichedLead = {
     leadId,
+    enquiryDate,
     project: "Hallmark Altus",
     marketingPartner: "Nexhouz",
     location: "Kondapur, Hyderabad",
@@ -97,6 +158,7 @@ export async function POST(request: NextRequest) {
     preferredConfiguration: sanitized.preferredConfiguration,
     enquiryType: sanitized.enquiryType,
     sourceSection: sanitized.sourceSection,
+    leadStatus: "New",
     submittedAt,
   };
 
@@ -121,6 +183,7 @@ export async function POST(request: NextRequest) {
           target: "google_sheets",
           delivered: res.ok,
           statusCode: res.status,
+          ...(res.reason ? { reason: res.reason } : {}),
         };
       })
     );
@@ -145,6 +208,7 @@ export async function POST(request: NextRequest) {
           target: "crm",
           delivered: res.ok,
           statusCode: res.status,
+          ...(res.reason ? { reason: res.reason } : {}),
         };
       })
     );
