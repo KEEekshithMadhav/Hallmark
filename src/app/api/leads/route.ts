@@ -7,6 +7,11 @@ interface WebhookResult {
   statusCode?: number;
 }
 
+function cleanEnvValue(value?: string): string | undefined {
+  const trimmed = value?.trim().replace(/^['"]|['"]$/g, "");
+  return trimmed ? trimmed : undefined;
+}
+
 async function postJsonWithTimeout(
   url: string,
   payload: Record<string, unknown>,
@@ -95,26 +100,30 @@ export async function POST(request: NextRequest) {
     submittedAt,
   };
 
-  const integrations: WebhookResult[] = [];
-  const sheetsUrl = process.env.GOOGLE_SHEETS_WEBHOOK_URL?.trim();
-  const crmUrl = process.env.CRM_WEBHOOK_URL?.trim();
-  const crmApiKey = process.env.CRM_API_KEY?.trim();
+  const sheetsUrl = cleanEnvValue(process.env.GOOGLE_SHEETS_WEBHOOK_URL);
+  const crmUrl = cleanEnvValue(process.env.CRM_WEBHOOK_URL);
+  const crmApiKey = cleanEnvValue(process.env.CRM_API_KEY);
+
+  const tasks: Promise<WebhookResult>[] = [];
 
   if (sheetsUrl) {
-    const res = await postJsonWithTimeout(sheetsUrl, enrichedLead);
-    if (!res.ok) {
-      console.error("[Lead Webhook Delivery Warning: Google Sheets]", {
-        leadId,
-        statusCode: res.status,
-        reason: res.reason,
-        enrichedLead,
-      });
-    }
-    integrations.push({
-      target: "google_sheets",
-      delivered: res.ok,
-      statusCode: res.status,
-    });
+    tasks.push(
+      postJsonWithTimeout(sheetsUrl, enrichedLead).then((res) => {
+        if (!res.ok) {
+          console.error("[Lead Webhook Delivery Warning: Google Sheets]", {
+            leadId,
+            statusCode: res.status,
+            reason: res.reason,
+            enrichedLead,
+          });
+        }
+        return {
+          target: "google_sheets",
+          delivered: res.ok,
+          statusCode: res.status,
+        };
+      })
+    );
   }
 
   if (crmUrl) {
@@ -122,21 +131,26 @@ export async function POST(request: NextRequest) {
     if (crmApiKey) {
       headers.Authorization = `Bearer ${crmApiKey}`;
     }
-    const res = await postJsonWithTimeout(crmUrl, enrichedLead, headers);
-    if (!res.ok) {
-      console.error("[Lead Webhook Delivery Warning: CRM]", {
-        leadId,
-        statusCode: res.status,
-        reason: res.reason,
-        enrichedLead,
-      });
-    }
-    integrations.push({
-      target: "crm",
-      delivered: res.ok,
-      statusCode: res.status,
-    });
+    tasks.push(
+      postJsonWithTimeout(crmUrl, enrichedLead, headers).then((res) => {
+        if (!res.ok) {
+          console.error("[Lead Webhook Delivery Warning: CRM]", {
+            leadId,
+            statusCode: res.status,
+            reason: res.reason,
+            enrichedLead,
+          });
+        }
+        return {
+          target: "crm",
+          delivered: res.ok,
+          statusCode: res.status,
+        };
+      })
+    );
   }
+
+  const integrations = await Promise.all(tasks);
 
   if (!sheetsUrl && !crmUrl) {
     console.info("[Hallmark Altus Lead Captured - Ready for Webhook]", {
