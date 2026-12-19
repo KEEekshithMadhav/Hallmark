@@ -11,9 +11,9 @@ async function postJsonWithTimeout(
   url: string,
   payload: Record<string, unknown>,
   headers: Record<string, string> = {}
-): Promise<{ ok: boolean; status?: number }> {
+): Promise<{ ok: boolean; status?: number; reason?: string }> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
+  const timer = setTimeout(() => controller.abort(), 9000);
   try {
     const response = await fetch(url, {
       method: "POST",
@@ -22,11 +22,24 @@ async function postJsonWithTimeout(
         ...headers,
       },
       body: JSON.stringify(payload),
+      redirect: "follow",
       signal: controller.signal,
     });
+
+    if (response.url.includes("accounts.google.com")) {
+      return {
+        ok: false,
+        status: 401,
+        reason: "Google Apps Script Web App access must be set to 'Anyone'.",
+      };
+    }
+
     return { ok: response.ok, status: response.status };
-  } catch {
-    return { ok: false };
+  } catch (err) {
+    return {
+      ok: false,
+      reason: err instanceof Error ? err.message : "Webhook request failed",
+    };
   } finally {
     clearTimeout(timer);
   }
@@ -93,6 +106,7 @@ export async function POST(request: NextRequest) {
       console.error("[Lead Webhook Delivery Warning: Google Sheets]", {
         leadId,
         statusCode: res.status,
+        reason: res.reason,
         enrichedLead,
       });
     }
@@ -113,6 +127,7 @@ export async function POST(request: NextRequest) {
       console.error("[Lead Webhook Delivery Warning: CRM]", {
         leadId,
         statusCode: res.status,
+        reason: res.reason,
         enrichedLead,
       });
     }
